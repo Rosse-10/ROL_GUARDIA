@@ -219,7 +219,7 @@ class AusenciaOficialForm(SolicitudAusenciaForm):
         fields = ['estudiante'] + SolicitudAusenciaForm.Meta.fields
         widgets = {
             **SolicitudAusenciaForm.Meta.widgets,
-            'estudiante': forms.Select(attrs={'class': 'form-select'}),
+            'estudiante': forms.Select(attrs={'class': 'form-select', 'data-buscador': ''}),
         }
         labels = {**SolicitudAusenciaForm.Meta.labels, 'estudiante': 'Estudiante (Cadete)'}
 
@@ -254,15 +254,15 @@ class SolicitudCambioForm(forms.Form):
                              widget=forms.Select(attrs={'class': 'form-select', 'id': 'tipo'}))
     detalle_origen = _DetalleChoiceField(queryset=DetalleGuardia.objects.none(), label='Guardia a cambiar',
                                          empty_label='Seleccione la guardia...',
-                                         widget=forms.Select(attrs={'class': 'form-select'}))
+                                         widget=forms.Select(attrs={'class': 'form-select', 'data-buscador': ''}))
     detalle_destino = _DetalleChoiceField(queryset=DetalleGuardia.objects.none(), required=False,
                                           label='Guardia del cadete con quien intercambiar',
                                           empty_label='Seleccione la otra guardia...',
-                                          widget=forms.Select(attrs={'class': 'form-select', 'id': 'detalle_destino'}))
+                                          widget=forms.Select(attrs={'class': 'form-select', 'id': 'detalle_destino', 'data-buscador': ''}))
     reemplazante = _CadeteChoiceField(queryset=Estudiante.objects.none(), required=False,
                                       label='Cadete que realizará el reemplazo',
                                       empty_label='Seleccione el cadete...',
-                                      widget=forms.Select(attrs={'class': 'form-select', 'id': 'reemplazante'}))
+                                      widget=forms.Select(attrs={'class': 'form-select', 'id': 'reemplazante', 'data-buscador': ''}))
     motivo = forms.CharField(max_length=250, label='Motivo', widget=forms.TextInput(attrs={
         'class': 'form-control', 'placeholder': 'Ej. Comisión académica, salud, cruce de turnos...'}))
 

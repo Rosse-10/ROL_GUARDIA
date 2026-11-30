@@ -238,7 +238,40 @@
         }
 
         /* REGLAS EXCLUSIVAS PARA LA IMPRESIÓN EN PDF */
+        /* Resaltado del buscador de guardias */
+        .cadete.resaltado {
+            background: #ffc107; color: #112233 !important; font-weight: bold;
+            padding: 1px 6px; border-radius: 4px; box-shadow: 0 0 0 2px #ffc107;
+        }
+        tr.fila-resaltada td { background: rgba(255,193,7,0.15); }
+        tr.fila-resaltada td:first-child { border-left: 5px solid #ffc107; }
+        tr.fila-atenuada { opacity: 0.35; }
+        .puesto-line.fila-resaltada { border-left: 5px solid #ffc107; padding-left: 8px; background: rgba(255,193,7,0.12); }
+        .contador-tab:not(:empty) {
+            background: #ffc107; color: #112233; border-radius: 10px; padding: 0 8px;
+            font-size: 0.85rem; margin-left: 4px;
+        }
+        .res-box { padding: 12px 15px; border-radius: 6px; margin-bottom: 8px; }
+        .res-box.vacio { background: rgba(220,53,69,0.25); border: 1px solid #dc3545; color: #f8d7da; font-weight: bold; }
+        .res-fila { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; margin-bottom: 8px; }
+        .res-etiqueta {
+            display: inline-block; min-width: 130px; text-align: center; padding: 4px 10px;
+            border-radius: 5px; font-weight: bold; color: white;
+        }
+        .res-etiqueta.hoy { background: #dc3545; }
+        .res-etiqueta.semana { background: #fd7e14; }
+        .res-etiqueta.mes { background: #0d6efd; }
+        .res-etiqueta.no { background: rgba(255,255,255,0.15); color: rgba(255,255,255,0.7); }
+        .res-chip {
+            display: inline-block; background: rgba(0,0,0,0.3); padding: 2px 10px; border-radius: 12px;
+            margin: 2px 4px 2px 0; font-size: 0.95rem;
+        }
+
         @media print {
+            .cadete.resaltado { background: transparent !important; box-shadow: none !important; padding: 0 !important; }
+            tr.fila-resaltada td { background: transparent !important; border-left: none !important; }
+            tr.fila-atenuada { opacity: 1 !important; }
+
             body {
                 background: white !important;
                 color: black !important;
@@ -379,7 +412,7 @@
                    class="btn-operativo"
                    style="background: #fd7e14;">
 
-                    🩺 Ausencias y Licencias
+                    🩺 Ausencias o Licencias
                     {% if solicitudes_pendientes %}<span class="badge-contador">{{ solicitudes_pendientes }} pendiente{{ solicitudes_pendientes|pluralize }}</span>{% endif %}
                 </a>
 
@@ -425,14 +458,12 @@
         <input
             type="text"
             id="inputBuscador"
-            onkeyup="filtrarMisGuardias()"
-            placeholder="Escriba su apellido (Ej. ALCOCER)..."
+            oninput="filtrarMisGuardias()"
+            placeholder="Escriba su apellido (Ej. china)..."
             style="width: 100%; max-width: 500px; padding: 12px; font-size: 1.1rem; border-radius: 5px; border: 1px solid rgba(255,255,255,0.3); background: rgba(0,0,0,0.2); color: white; box-sizing: border-box;"
         >
 
-        <div id="resultadoBusqueda"
-             style="margin-top: 15px; display: none; padding: 15px; border-radius: 6px; font-weight: bold; font-size: 1.1rem;">
-        </div>
+        <div id="resultadoBusqueda" style="margin-top: 15px; display: none;"></div>
 
     </div>
 
@@ -440,15 +471,15 @@
     <div class="tabs-estudiante">
 
         <button class="tab-btn active" onclick="cambiarVista('hoy')">
-            🔴 Guardia de Hoy
+            🔴 Guardia de Hoy <span class="contador-tab" id="contador-hoy"></span>
         </button>
 
         <button class="tab-btn" onclick="cambiarVista('semana')">
-            📅 Vista Semanal
+            📅 Vista Semanal <span class="contador-tab" id="contador-semana"></span>
         </button>
 
         <button class="tab-btn" onclick="cambiarVista('mes')">
-            📋 Todo el Mes
+            📋 Todo el Mes <span class="contador-tab" id="contador-mes"></span>
         </button>
 
     </div>
@@ -465,9 +496,9 @@
             {% if guardia_hoy %}
                 <div class="puesto-line" style="opacity: 0.8;">Esquema: <strong>{{ guardia_hoy.esquema.nombre }}</strong></div>
                 {% for d in guardia_hoy.detalles.all %}
-                    <div class="puesto-line">
+                    <div class="puesto-line" data-puesto="{{ d.puesto.nombre }}">
                         {{ d.puesto.nombre }} ({{ d.puesto.anio_requerido }}° Año):
-                        <span class="puesto-nombre">{{ d.estudiante.apellidos }}, {{ d.estudiante.nombres }}</span>
+                        <span class="puesto-nombre cadete" data-nombre="{{ d.estudiante.apellidos }} {{ d.estudiante.nombres }}">{{ d.estudiante.apellidos }}, {{ d.estudiante.nombres }}</span>
                         {% if d.asistencia == 'LICENCIA' or d.asistencia == 'PERMISO' %}
                             <span style="background: #fd7e14; color: white; padding: 2px 6px; border-radius: 4px; font-size: 0.75rem;">🩺 {{ d.get_asistencia_display }}</span>
                         {% endif %}
@@ -507,10 +538,10 @@
                     {% for g in guardias_semana %}
                         <tr>
                             <td><span class="fecha-badge">{{ g.fecha|date:"d/m/Y" }}</span></td>
-                            <td>{% if g.comandante %}{{ g.comandante.estudiante.apellidos }}, {{ g.comandante.estudiante.nombres|slice:":1" }}.{% endif %}</td>
-                            <td>{% if g.sargento %}{{ g.sargento.estudiante.apellidos }}, {{ g.sargento.estudiante.nombres|slice:":1" }}.{% endif %}</td>
+                            <td>{% if g.comandante %}{% with e=g.comandante.estudiante %}<span class="cadete" data-puesto="Comandante" data-nombre="{{ e.apellidos }} {{ e.nombres }}">{{ e.apellidos }}, {{ e.nombres|slice:":1" }}.</span>{% endwith %}{% endif %}</td>
+                            <td>{% if g.sargento %}{% with e=g.sargento.estudiante %}<span class="cadete" data-puesto="Sargento" data-nombre="{{ e.apellidos }} {{ e.nombres }}">{{ e.apellidos }}, {{ e.nombres|slice:":1" }}.</span>{% endwith %}{% endif %}</td>
                             <td>
-                                {% for d in g.numeros %}{{ d.estudiante.apellidos }} <small style="opacity: 0.7;">({{ d.puesto.anio_requerido }}°)</small>{% if not forloop.last %} · {% endif %}{% endfor %}
+                                {% for d in g.numeros %}<span class="cadete" data-puesto="Número" data-nombre="{{ d.estudiante.apellidos }} {{ d.estudiante.nombres }}">{{ d.estudiante.apellidos }}</span> <small style="opacity: 0.7;">({{ d.puesto.anio_requerido }}°)</small>{% if not forloop.last %} · {% endif %}{% endfor %}
                             </td>
                         </tr>
                     {% empty %}
@@ -556,10 +587,10 @@
                     {% for g in guardias_mes %}
                         <tr>
                             <td><span class="fecha-badge">{{ g.fecha|date:"d/m/Y" }}</span></td>
-                            <td>{% if g.comandante %}{{ g.comandante.estudiante.apellidos }}, {{ g.comandante.estudiante.nombres }}{% endif %}</td>
-                            <td>{% if g.sargento %}{{ g.sargento.estudiante.apellidos }}, {{ g.sargento.estudiante.nombres }}{% endif %}</td>
+                            <td>{% if g.comandante %}{% with e=g.comandante.estudiante %}<span class="cadete" data-puesto="Comandante" data-nombre="{{ e.apellidos }} {{ e.nombres }}">{{ e.apellidos }}, {{ e.nombres }}</span>{% endwith %}{% endif %}</td>
+                            <td>{% if g.sargento %}{% with e=g.sargento.estudiante %}<span class="cadete" data-puesto="Sargento" data-nombre="{{ e.apellidos }} {{ e.nombres }}">{{ e.apellidos }}, {{ e.nombres }}</span>{% endwith %}{% endif %}</td>
                             <td>
-                                {% for d in g.numeros %}{{ d.estudiante.apellidos }} <small style="opacity: 0.7;">({{ d.puesto.anio_requerido }}°)</small>{% if not forloop.last %} · {% endif %}{% endfor %}
+                                {% for d in g.numeros %}<span class="cadete" data-puesto="Número" data-nombre="{{ d.estudiante.apellidos }} {{ d.estudiante.nombres }}">{{ d.estudiante.apellidos }}</span> <small style="opacity: 0.7;">({{ d.puesto.anio_requerido }}°)</small>{% if not forloop.last %} · {% endif %}{% endfor %}
                             </td>
                         </tr>
                     {% empty %}
@@ -610,70 +641,113 @@
     }
 
     // BUSCADOR DE GUARDIAS INDIVIDUALES
+    // Resalta al cadete en las pestañas Hoy, Semana y Mes, y resume cuándo le toca.
+    function normalizar(texto) {
+        return (texto || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().trim();
+    }
+
+    function crear(etiqueta, clase, texto) {
+        const el = document.createElement(etiqueta);
+        if (clase) el.className = clase;
+        if (texto !== undefined) el.textContent = texto;
+        return el;
+    }
+
     function filtrarMisGuardias() {
+        const palabras = normalizar(document.getElementById('inputBuscador').value).split(/\s+/).filter(Boolean);
+        const resultadoDiv = document.getElementById('resultadoBusqueda');
 
-        let input = document.getElementById('inputBuscador').value.trim().toUpperCase();
+        // Limpiar resaltados anteriores
+        document.querySelectorAll('.cadete.resaltado').forEach(el => el.classList.remove('resaltado'));
+        document.querySelectorAll('.fila-resaltada, .fila-atenuada').forEach(el =>
+            el.classList.remove('fila-resaltada', 'fila-atenuada'));
+        ['hoy', 'semana', 'mes'].forEach(v => document.getElementById('contador-' + v).textContent = '');
 
-        let resultadoDiv = document.getElementById('resultadoBusqueda');
-
-        if (input === "") {
-
-            resultadoDiv.style.display = "none";
-
-            document.querySelectorAll("#panel-mes tbody tr").forEach(tr =>
-                tr.style.opacity = "1"
-            );
-
+        if (palabras.length === 0) {
+            resultadoDiv.style.display = 'none';
+            resultadoDiv.innerHTML = '';
             return;
-
         }
 
-        let fechasEncontradas = [];
+        const coincide = el => {
+            const nombre = normalizar(el.dataset.nombre);
+            return palabras.every(p => nombre.includes(p));
+        };
+        const nombresEncontrados = new Set();
+        const resultados = { hoy: [], semana: [], mes: [] };
 
-        let filasMes = document.querySelectorAll("#panel-mes tbody tr");
-
-        filasMes.forEach(fila => {
-
-            let textoFila = fila.innerText.toUpperCase();
-
-            if (textoFila.includes(input)) {
-
-                fila.style.opacity = "1";
-
-                let fecha = fila.querySelector("td:nth-child(1)").innerText;
-
-                fechasEncontradas.push(fecha);
-
-            } else {
-
-                fila.style.opacity = "0.4";
-
+        // Pestaña HOY: cada línea es un puesto
+        document.querySelectorAll('#panel-hoy .cadete').forEach(el => {
+            if (coincide(el)) {
+                el.classList.add('resaltado');
+                const linea = el.closest('.puesto-line');
+                linea.classList.add('fila-resaltada');
+                nombresEncontrados.add(el.dataset.nombre);
+                resultados.hoy.push({ texto: linea.dataset.puesto, nombre: el.dataset.nombre });
             }
-
         });
 
-        resultadoDiv.style.display = "block";
+        // Pestañas SEMANA y MES: cada fila es un día
+        ['semana', 'mes'].forEach(vista => {
+            document.querySelectorAll('#panel-' + vista + ' tbody tr').forEach(fila => {
+                const cadetes = fila.querySelectorAll('.cadete');
+                if (!cadetes.length) return;  // fila de "no hay guardias"
+                let hubo = false;
+                cadetes.forEach(el => {
+                    if (coincide(el)) {
+                        hubo = true;
+                        el.classList.add('resaltado');
+                        nombresEncontrados.add(el.dataset.nombre);
+                        const fecha = fila.querySelector('td:first-child').innerText.trim();
+                        resultados[vista].push({ texto: fecha + ' · ' + el.dataset.puesto, nombre: el.dataset.nombre });
+                    }
+                });
+                fila.classList.add(hubo ? 'fila-resaltada' : 'fila-atenuada');
+            });
+        });
 
-        if (fechasEncontradas.length > 0) {
+        // Contadores en las pestañas
+        ['hoy', 'semana', 'mes'].forEach(v => {
+            document.getElementById('contador-' + v).textContent = resultados[v].length || '';
+        });
 
-            resultadoDiv.style.background = "rgba(40, 167, 69, 0.3)";
-            resultadoDiv.style.border = "1px solid #28a745";
-            resultadoDiv.style.color = "#28a745";
+        // Cuadro de resultado
+        resultadoDiv.innerHTML = '';
+        resultadoDiv.style.display = 'block';
+        const textoBuscado = document.getElementById('inputBuscador').value.trim();
 
-            resultadoDiv.innerText =
-                `Turnos encontrados para '${input}': ${fechasEncontradas.join(', ')}`;
-
-        } else {
-
-            resultadoDiv.style.background = "rgba(220, 53, 69, 0.3)";
-            resultadoDiv.style.border = "1px solid #dc3545";
-            resultadoDiv.style.color = "#dc3545";
-
-            resultadoDiv.innerText =
-                `No se encontraron turnos registrados para '${input}'.`;
-
+        if (nombresEncontrados.size === 0) {
+            resultadoDiv.appendChild(crear('div', 'res-box vacio',
+                `No se encontraron guardias para '${textoBuscado}' en el mes actual.`));
+            return;
         }
 
+        const varios = nombresEncontrados.size > 1;
+        const caja = crear('div', 'res-box');
+        caja.style.background = 'rgba(0,0,0,0.2)';
+        caja.style.border = '1px solid rgba(255,193,7,0.4)';
+        caja.appendChild(crear('div', '', (varios ? 'Cadetes: ' : 'Cadete: ') + Array.from(nombresEncontrados).join(' · ')))
+            .style.cssText = 'margin-bottom: 10px; font-weight: bold; color: #ffc107;';
+
+        const filas = [
+            { clave: 'hoy', etiqueta: '🔴 HOY', vacio: 'No le toca hoy' },
+            { clave: 'semana', etiqueta: '🟠 ESTA SEMANA', vacio: 'No le toca esta semana' },
+            { clave: 'mes', etiqueta: '🔵 ESTE MES', vacio: 'No le toca este mes' },
+        ];
+        filas.forEach(f => {
+            const lista = resultados[f.clave];
+            const fila = crear('div', 'res-fila');
+            fila.appendChild(crear('span', 'res-etiqueta ' + (lista.length ? f.clave : 'no'), f.etiqueta));
+            const chips = crear('div');
+            if (lista.length) {
+                lista.forEach(r => chips.appendChild(crear('span', 'res-chip', r.texto + (varios ? ' (' + r.nombre + ')' : ''))));
+            } else {
+                chips.appendChild(crear('span', '', f.vacio)).style.opacity = '0.7';
+            }
+            fila.appendChild(chips);
+            caja.appendChild(fila);
+        });
+        resultadoDiv.appendChild(caja);
     }
 
     // IMPRIMIR ROL MENSUAL

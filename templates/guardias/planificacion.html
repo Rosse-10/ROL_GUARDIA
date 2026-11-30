@@ -1,6 +1,7 @@
 <!DOCTYPE html>
-<html>
+<html lang="es">
 <head>
+    <meta charset="utf-8">
     <title>Planificación de Servicio - EMI</title>
     <style>
         body {
@@ -105,6 +106,54 @@
         tr:hover { background: rgba(255,255,255,0.08); }
         .fecha-col { font-weight: bold; color: #fff; background: rgba(0,0,0,0.1); }
         .vacio { text-align: center; padding: 40px; font-style: italic; opacity: 0.6; }
+
+        /* Paginación por mes */
+        .paginador {
+            display: flex; align-items: center; justify-content: space-between; gap: 10px;
+            flex-wrap: wrap; margin: 15px 0;
+        }
+        .paginador .btn-pag {
+            background: rgba(255,255,255,0.15); color: white; padding: 8px 16px; border-radius: 6px;
+            text-decoration: none; font-weight: bold; min-width: 150px; text-align: center;
+        }
+        .paginador .btn-pag:hover { background: rgba(255,255,255,0.3); }
+        .paginador .btn-pag.deshabilitado { opacity: 0.3; pointer-events: none; }
+        .paginador .mes-actual { font-size: 1.3rem; font-weight: bold; color: #ffc107; text-align: center; }
+        .paginador select {
+            padding: 6px 10px; border-radius: 5px; background: rgba(0,0,0,0.3); color: white;
+            border: 1px solid rgba(255,255,255,0.3); font-size: 14px; margin-left: 6px;
+        }
+        .paginador select option { background: #1e3c72; }
+        tr.es-hoy td { background: rgba(23,162,184,0.25); }
+
+        /* Búsqueda de cadete */
+        .busqueda-box {
+            background: rgba(255,193,7,0.08); border: 1px solid rgba(255,193,7,0.35);
+            padding: 15px 20px; border-radius: 10px; margin-bottom: 20px;
+        }
+        .busqueda-box form { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+        .busqueda-box input[type="search"] {
+            flex: 1; min-width: 240px; padding: 9px 12px; border-radius: 5px; font-size: 15px;
+            border: 1px solid rgba(255,255,255,0.3); background: rgba(0,0,0,0.3); color: white;
+        }
+        .btn-buscar { background: #ffc107; color: #112233; }
+        .btn-limpiar { background: #6c757d; }
+        .resumen-mes { margin-top: 10px; line-height: 2; }
+        .resumen-mes a.chip-mes {
+            display: inline-block; background: rgba(255,255,255,0.15); color: white; text-decoration: none;
+            padding: 2px 10px; border-radius: 12px; font-weight: bold; margin-right: 4px;
+        }
+        .resumen-mes a.chip-mes.actual { background: #ffc107; color: #112233; }
+        .chip-dia {
+            display: inline-block; background: rgba(0,0,0,0.3); padding: 1px 8px; border-radius: 10px;
+            font-size: 0.85rem; margin-right: 3px;
+        }
+        .resaltado {
+            background: #ffc107; color: #112233; font-weight: bold; padding: 2px 6px; border-radius: 4px;
+            box-shadow: 0 0 0 2px #ffc107;
+        }
+        tr:has(.resaltado) td { background: rgba(255,193,7,0.18); }
+        tr:has(.resaltado) td.fecha-col { border-left: 5px solid #ffc107; }
     </style>
 </head>
 <body>
@@ -137,7 +186,64 @@
         </form>
     </div>
 
-  <h3>📋 Rol de Servicio Acumulado</h3>
+    <h3>📋 Rol de Servicio por Mes</h3>
+
+    <!-- Buscar cadete: resalta sus guardias -->
+    <div class="busqueda-box">
+        <form method="GET">
+            {% if mes_valor %}<input type="hidden" name="mes" value="{{ mes_valor }}">{% endif %}
+            <label for="buscar">🔍 Buscar cadete:</label>
+            <input type="search" id="buscar" name="buscar" value="{{ buscar }}" placeholder="Apellido o nombre (sin importar tildes)...">
+            <button type="submit" class="btn btn-buscar">Resaltar</button>
+            {% if buscar %}<a href="?mes={{ mes_valor }}" class="btn btn-limpiar">✖ Quitar</a>{% endif %}
+        </form>
+
+        {% if buscar %}
+            {% if not cadetes_buscados %}
+                <p style="margin: 10px 0 0; color: #f8d7da;">No hay ningún cadete que coincida con "{{ buscar }}".</p>
+            {% else %}
+                <p style="margin: 10px 0 0;">
+                    Cadete{{ cadetes_buscados|length|pluralize }}:
+                    {% for e in cadetes_buscados %}<strong>{{ e.apellidos }}, {{ e.nombres }}</strong> ({{ e.anio }}°){% if not forloop.last %} · {% endif %}{% endfor %}
+                </p>
+                {% if resumen_busqueda %}
+                    <div class="resumen-mes">
+                        {% for r in resumen_busqueda %}
+                            <div>
+                                <a href="{{ r.url }}" class="chip-mes {% if r.actual %}actual{% endif %}" title="Ir a ese mes">{{ r.mes|date:"F Y"|capfirst }}</a>
+                                {% for d in r.turnos %}<span class="chip-dia">{{ d.guardia.fecha|date:"d" }} · {{ d.puesto.nombre }}{% if cadetes_buscados|length > 1 %} ({{ d.estudiante.apellidos }}){% endif %}</span>{% endfor %}
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <p style="margin: 6px 0 0; opacity: 0.8;">No tiene guardias generadas.</p>
+                {% endif %}
+            {% endif %}
+        {% endif %}
+    </div>
+
+    {% if mes %}
+    <div class="paginador">
+        <a href="{{ url_anterior|default:'#' }}" class="btn-pag {% if not url_anterior %}deshabilitado{% endif %}">
+            ◀ {% if anterior %}{{ anterior|date:"F Y"|capfirst }}{% else %}Anterior{% endif %}
+        </a>
+        <div class="mes-actual">
+            {{ mes|date:"F Y"|capfirst }}
+            <form method="GET" style="display: inline;">
+                {% if buscar %}<input type="hidden" name="buscar" value="{{ buscar }}">{% endif %}
+                <select name="mes" onchange="this.form.submit()" title="Ir a otro mes">
+                    {% for m in meses %}
+                        <option value="{{ m.valor }}" {% if m.valor == mes_valor %}selected{% endif %}>{{ m.fecha|date:"F Y"|capfirst }}</option>
+                    {% endfor %}
+                </select>
+            </form>
+        </div>
+        <a href="{{ url_siguiente|default:'#' }}" class="btn-pag {% if not url_siguiente %}deshabilitado{% endif %}">
+            {% if siguiente %}{{ siguiente|date:"F Y"|capfirst }}{% else %}Siguiente{% endif %} ▶
+        </a>
+    </div>
+    {% endif %}
+
     <table>
         <thead>
             <tr>
@@ -150,21 +256,21 @@
         </thead>
         <tbody>
             {% for g in guardias %}
-                <tr>
-                    <td class="fecha-col">{{ g.fecha|date:"d/m/Y" }}</td>
+                <tr {% if g.fecha == hoy %}class="es-hoy"{% endif %}>
+                    <td class="fecha-col">{{ g.fecha|date:"D d/m/Y" }}{% if g.fecha == hoy %} <small>(hoy)</small>{% endif %}</td>
                     <td>{{ g.esquema.nombre }}</td>
                     {% with detalles=g.detalles.all %}
                         <td>
-                            {% for d in detalles %}{% if d.puesto.cargo == 'COMANDANTE' %}{% include "guardias/_celda_guardia.html" %}{% endif %}{% endfor %}
+                            {% for d in detalles %}{% if d.puesto.cargo == 'COMANDANTE' %}<span {% if d.estudiante_id in ids_buscados %}class="resaltado"{% endif %}>{% include "guardias/_celda_guardia.html" %}</span>{% endif %}{% endfor %}
                         </td>
                         <td>
-                            {% for d in detalles %}{% if d.puesto.cargo == 'SARGENTO' %}{% include "guardias/_celda_guardia.html" %}{% endif %}{% endfor %}
+                            {% for d in detalles %}{% if d.puesto.cargo == 'SARGENTO' %}<span {% if d.estudiante_id in ids_buscados %}class="resaltado"{% endif %}>{% include "guardias/_celda_guardia.html" %}</span>{% endif %}{% endfor %}
                         </td>
                         <td>
                             {% for d in detalles %}{% if d.puesto.cargo == 'NUMERO' %}
                                 <div style="margin-bottom: 4px;">
                                     <span style="background: rgba(255,255,255,0.2); padding: 1px 6px; border-radius: 4px; font-size: 0.75rem;">{{ d.puesto.anio_requerido }}° Año</span>
-                                    {% include "guardias/_celda_guardia.html" %}
+                                    <span {% if d.estudiante_id in ids_buscados %}class="resaltado"{% endif %}>{% include "guardias/_celda_guardia.html" %}</span>
                                 </div>
                             {% endif %}{% endfor %}
                         </td>
@@ -177,6 +283,13 @@
             {% endfor %}
         </tbody>
     </table>
+
+    {% if url_anterior or url_siguiente %}
+    <div class="paginador">
+        <a href="{{ url_anterior|default:'#' }}" class="btn-pag {% if not url_anterior %}deshabilitado{% endif %}">◀ Mes anterior</a>
+        <a href="{{ url_siguiente|default:'#' }}" class="btn-pag {% if not url_siguiente %}deshabilitado{% endif %}">Mes siguiente ▶</a>
+    </div>
+    {% endif %}
 
 
 </div>

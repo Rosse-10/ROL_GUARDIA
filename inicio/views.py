@@ -1,6 +1,8 @@
 import calendar
 import os
+import unicodedata
 from datetime import datetime, timedelta
+from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.contrib.auth import update_session_auth_hash
@@ -9,6 +11,7 @@ from django.db import models, transaction  # Importante para models.Q
 from django.db.models import ProtectedError
 from django.http import FileResponse, Http404
 from django.shortcuts import render, redirect, get_object_or_404
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
@@ -237,21 +240,98 @@ def _informar_generacion(request, resultado):
         messages.info(request, f"Perdieron su turno por licencia/permiso: {ejemplos}.")
 
 
+def _normalizar(texto):
+    """Mayúsculas y sin tildes, para buscar 'pena' y encontrar 'PEÑA' """
+    return unicodedata.normalize('NFD', texto or '').encode('ascii', 'ignore').decode().upper().strip()
+
+
+def _buscar_cadetes(texto):
+    """Cadetes cuyo apellido o nombre contiene TODAS las palabras escritas (sin importar tildes)"""
+    palabras = _normalizar(texto).split()
+    if not palabras:
+        return []
+    return [
+        e for e in Estudiante.objects.order_by('apellidos', 'nombres')
+        if all(p in _normalizar(f"{e.apellidos} {e.nombres}") for p in palabras)
+    ]
+
+
+def _url_planificacion(mes=None, buscar=''):
+    params = {}
+    if mes:
+        params['mes'] = f"{mes:%Y-%m}"
+    if buscar:
+        params['buscar'] = buscar
+    url = reverse('planificacion_guardias')
+    return f"{url}?{urlencode(params)}" if params else url
+
+
 @solo_oficial
 def planificacion_guardias(request):
-    """Vista principal para la administración y generación del rodillo de guardias"""
+    """Administración y generación del rodillo. La lista se muestra un mes calendario por página."""
     if request.method == 'POST':
         fecha = _leer_fecha(request.POST.get('fecha_generar'))
         if fecha is None:
             messages.error(request, "Indique una fecha válida.")
-        else:
-            _informar_generacion(request, generar_rol(fecha, fecha, request.user))
-        return redirect('planificacion_guardias')
+            return redirect('planificacion_guardias')
+        _informar_generacion(request, generar_rol(fecha, fecha, request.user))
+        return redirect(_url_planificacion(fecha))
 
-    guardias_generadas = GuardiaDia.objects.select_related('esquema').prefetch_related(
-        models.Prefetch('detalles', queryset=DetalleGuardia.objects.select_related('estudiante', 'puesto').order_by('puesto__orden'))
-    ).order_by('-fecha')
-    return render(request, 'guardias/planificacion.html', {'guardias': guardias_generadas})
+    hoy = timezone.localdate()
+    buscar = request.GET.get('buscar', '').strip()
+
+    # Meses que tienen guardias generadas (cada uno es una página)
+    meses = list(GuardiaDia.objects.dates('fecha', 'month'))
+    mes = None
+    pedido = _leer_fecha((request.GET.get('mes') or '') + '-01')
+    if meses:
+        if pedido in meses:
+            mes = pedido
+        elif hoy.replace(day=1) in meses:
+            mes = hoy.replace(day=1)
+        else:
+            # El mes futuro más cercano; si no hay, el último generado
+            mes = next((m for m in meses if m > hoy), meses[-1])
+
+    guardias = []
+    anterior = siguiente = None
+    if mes:
+        fin_mes = mes.replace(day=calendar.monthrange(mes.year, mes.month)[1])
+        guardias = _guardias_con_detalles().filter(fecha__gte=mes, fecha__lte=fin_mes)
+        i = meses.index(mes)
+        anterior = meses[i - 1] if i > 0 else None
+        siguiente = meses[i + 1] if i + 1 < len(meses) else None
+
+    # Búsqueda de cadete: se resalta en la página y se resumen sus fechas en todos los meses
+    cadetes_buscados = _buscar_cadetes(buscar) if buscar else []
+    ids_buscados = [e.id for e in cadetes_buscados]
+    resumen_busqueda = []
+    if ids_buscados:
+        turnos = DetalleGuardia.objects.filter(estudiante_id__in=ids_buscados).select_related(
+            'guardia', 'puesto', 'estudiante').order_by('guardia__fecha', 'puesto__orden')
+        por_mes = {}
+        for d in turnos:
+            por_mes.setdefault(d.guardia.fecha.replace(day=1), []).append(d)
+        resumen_busqueda = [
+            {'mes': m, 'turnos': lista, 'url': _url_planificacion(m, buscar), 'actual': m == mes}
+            for m, lista in por_mes.items()
+        ]
+
+    return render(request, 'guardias/planificacion.html', {
+        'guardias': guardias,
+        'mes': mes,
+        'meses': [{'fecha': m, 'valor': f"{m:%Y-%m}"} for m in meses],
+        'mes_valor': f"{mes:%Y-%m}" if mes else '',
+        'url_anterior': _url_planificacion(anterior, buscar) if anterior else None,
+        'url_siguiente': _url_planificacion(siguiente, buscar) if siguiente else None,
+        'anterior': anterior,
+        'siguiente': siguiente,
+        'hoy': hoy,
+        'buscar': buscar,
+        'cadetes_buscados': cadetes_buscados,
+        'ids_buscados': ids_buscados,
+        'resumen_busqueda': resumen_busqueda,
+    })
 
 
 @solo_oficial
@@ -269,6 +349,8 @@ def generar_rango_guardias(request):
         messages.error(request, f"Como máximo se pueden generar {MAX_DIAS_POR_GENERACION} días de una vez.")
     else:
         _informar_generacion(request, generar_rol(f_inicio, f_fin, request.user))
+        # Se abre la página del mes donde empieza lo generado
+        return redirect(_url_planificacion(f_inicio))
     return redirect('planificacion_guardias')
 
 
@@ -494,11 +576,10 @@ def mis_solicitudes_ausencia(request):
         'proximas_guardias': proximas_guardias,
     })
 
-# ==========================================================
 # GESTIÓN DE CAMBIOS Y PERMUTAS
 # ADMINISTRADOR: FORMULARIO + HISTORIAL + APROBACIONES
 # ESTUDIANTE: SOLAMENTE FORMULARIO DE SOLICITUD
-# ==========================================================
+
 
 @login_required
 def ver_justificativo(request, id):
